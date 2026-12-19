@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The one command that says whether this project is healthy.
+# Needs DATABASE_URL pointing at a Postgres server the tests may create databases on.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+: "${DATABASE_URL:?set DATABASE_URL, e.g. postgres://pantry:pantry@localhost:5432/pantry}"
+
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked

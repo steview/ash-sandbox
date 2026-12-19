@@ -1,0 +1,10 @@
+# Local Postgres for development and tests: `docker compose up -d`.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: pantry
+      POSTGRES_PASSWORD: pantry
+      POSTGRES_DB: pantry
+    ports:
+      - "5432:5432"
