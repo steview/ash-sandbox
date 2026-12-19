@@ -1,0 +1,6 @@
+# The image Ash runs this project's tickets in: the Rust toolchain this repo
+# pins, with rustfmt and Clippy. Postgres runs beside it (see services.yml).
+FROM docker.io/library/rust:1.100-slim-trixie
+
+RUN rustup toolchain install 1.100 --profile minimal --component rustfmt,clippy \
+ && rustup default 1.100

@@ -1,0 +1,10 @@
+# Started beside the worker for every run, on a private network.
+postgres:
+  image: docker.io/library/postgres:16
+  env:
+    POSTGRES_USER: pantry
+    POSTGRES_PASSWORD: pantry
+    POSTGRES_DB: pantry
+  ready: pg_isready -U pantry -d pantry
+  worker_env:
+    DATABASE_URL: postgres://pantry:pantry@postgres:5432/pantry
