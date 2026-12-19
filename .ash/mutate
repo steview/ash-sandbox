@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Mutation testing on the lines this branch changed. Ash runs it after the
+# check passes, with ASH_BASE set to the commit the branch started from.
+# Exit 0 means every mutant was caught; anything else means some survived,
+# timed out or could not run, and the output says which.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+: "${ASH_BASE:?Ash sets ASH_BASE to the commit the branch started from}"
+: "${DATABASE_URL:?set DATABASE_URL, as for bin/check}"
+
+diff=$(mktemp)
+git diff "$ASH_BASE" -- '*.rs' > "$diff"
+if [ ! -s "$diff" ]; then
+  echo "No Rust changes to mutate"
+  exit 0
+fi
+exec cargo mutants --in-diff "$diff" --output "$(mktemp -d)" --jobs 2

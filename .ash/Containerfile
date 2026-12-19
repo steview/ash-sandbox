@@ -4,3 +4,7 @@ FROM docker.io/library/rust:1.100-slim-trixie
 
 RUN rustup toolchain install 1.100 --profile minimal --component rustfmt,clippy \
  && rustup default 1.100
+
+# Mutation testing on the changed lines (see .ash/mutate).
+RUN cargo install --locked cargo-mutants@27.1.0 \
+ && rm -rf /usr/local/cargo/registry
