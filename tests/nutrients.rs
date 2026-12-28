@@ -1,3 +1,5 @@
+use pantry::nutrients::{self, Nutrients};
+use rust_decimal::Decimal;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -79,4 +81,34 @@ async fn nutrients_are_deleted_with_their_item(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(rows, 0);
+}
+
+#[sqlx::test]
+async fn reads_back_an_items_nutrients(pool: PgPool) {
+    let item_id = insert_item(&pool).await;
+    insert_nutrients(&pool, item_id, ["379", "13.15", "0", "99999.99"])
+        .await
+        .unwrap();
+
+    let found = nutrients::find(&pool, item_id).await.unwrap();
+
+    assert_eq!(
+        found,
+        Some(Nutrients {
+            item_id,
+            energy_kcal: Decimal::new(37900, 2),
+            protein_g: Decimal::new(1315, 2),
+            fat_g: Decimal::ZERO,
+            carbohydrate_g: Decimal::new(9999999, 2),
+        })
+    );
+}
+
+#[sqlx::test]
+async fn an_item_without_nutrients_has_none(pool: PgPool) {
+    let item_id = insert_item(&pool).await;
+
+    let found = nutrients::find(&pool, item_id).await.unwrap();
+
+    assert_eq!(found, None);
 }
