@@ -2,9 +2,7 @@
 # Test only. Ash runs this at the start of every cloud session, before any work.
 set -euo pipefail
 
-# Commits here belong to the repository's owner, with no trailers added by tools.
-git config user.name "Steven Wake"
-git config user.email "9029+steview@users.noreply.github.com"
+# No trailers or signatures added by tools. Ash sets who the commits are from.
 git config commit.gpgsign false
 hooks="$(git rev-parse --absolute-git-dir)/hooks"
 git config core.hooksPath "$hooks"
