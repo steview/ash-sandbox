@@ -152,3 +152,70 @@ async fn row_is_deleted_with_its_item(pool: PgPool) {
         .unwrap();
     assert_eq!(count, 0);
 }
+
+fn expected(item_id: Uuid, values: [&str; 4]) -> pantry::nutrients::Nutrients {
+    pantry::nutrients::Nutrients {
+        item_id,
+        energy_kcal: dec(values[0]),
+        protein_g: dec(values[1]),
+        fat_g: dec(values[2]),
+        carbohydrate_g: dec(values[3]),
+    }
+}
+
+#[sqlx::test]
+async fn find_returns_the_stored_row(pool: PgPool) {
+    let id = insert_item(&pool, "Oats").await;
+    insert_nutrients(&pool, id, ["389", "16.9", "6.9", "66.27"])
+        .await
+        .unwrap();
+    let found = pantry::nutrients::find(&pool, id).await.unwrap();
+    assert_eq!(found, Some(expected(id, ["389", "16.9", "6.9", "66.27"])));
+}
+
+#[sqlx::test]
+async fn find_returns_the_row_of_the_requested_item(pool: PgPool) {
+    let oats = insert_item(&pool, "Oats").await;
+    let rice = insert_item(&pool, "Rice").await;
+    insert_nutrients(&pool, oats, ["389", "16.9", "6.9", "66.27"])
+        .await
+        .unwrap();
+    insert_nutrients(&pool, rice, ["130", "2.7", "0.3", "28"])
+        .await
+        .unwrap();
+    assert_eq!(
+        pantry::nutrients::find(&pool, rice).await.unwrap(),
+        Some(expected(rice, ["130", "2.7", "0.3", "28"]))
+    );
+    assert_eq!(
+        pantry::nutrients::find(&pool, oats).await.unwrap(),
+        Some(expected(oats, ["389", "16.9", "6.9", "66.27"]))
+    );
+}
+
+#[sqlx::test]
+async fn find_is_none_for_an_item_without_a_row(pool: PgPool) {
+    let id = insert_item(&pool, "Oats").await;
+    assert_eq!(pantry::nutrients::find(&pool, id).await.unwrap(), None);
+}
+
+#[sqlx::test]
+async fn find_is_none_for_an_unknown_id(pool: PgPool) {
+    assert_eq!(
+        pantry::nutrients::find(&pool, Uuid::new_v4())
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[sqlx::test]
+async fn scale_is_preserved_and_extra_digits_are_rounded(pool: PgPool) {
+    let id = insert_item(&pool, "Oats").await;
+    insert_nutrients(&pool, id, ["1.5", "1.005", "0", "2"])
+        .await
+        .unwrap();
+    let found = pantry::nutrients::find(&pool, id).await.unwrap().unwrap();
+    assert_eq!(found.energy_kcal.to_string(), "1.50");
+    assert_eq!(found.protein_g.to_string(), "1.01");
+}

@@ -2,6 +2,7 @@
 
 pub mod error;
 pub mod items;
+pub mod nutrients;
 
 use axum::{Router, routing::get};
 use sqlx::PgPool;
