@@ -125,7 +125,29 @@ async fn limits_values_to_five_digits_before_the_point(pool: PgPool) {
             .execute(&pool)
             .await
             .unwrap();
-        assert!(insert_with(&pool, id, column, "100000").await.is_err());
+        let err = insert_with(&pool, id, column, "100000").await.unwrap_err();
+        // 22003 is numeric_value_out_of_range
+        assert_eq!(
+            err.as_database_error().unwrap().code().as_deref(),
+            Some("22003"),
+            "{column}: {err}"
+        );
+    }
+}
+
+#[sqlx::test]
+async fn rounds_values_to_two_decimal_places(pool: PgPool) {
+    for column in COLUMNS {
+        let id = insert_item(&pool).await;
+        insert_with(&pool, id, column, "1.236").await.unwrap();
+        let stored: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT {column}::text FROM item_nutrients WHERE item_id = $1"
+        )))
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, "1.24", "{column}");
     }
 }
 
