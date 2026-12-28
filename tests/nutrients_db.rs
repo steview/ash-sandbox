@@ -1,0 +1,154 @@
+use rust_decimal::Decimal;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+const COLUMNS: [&str; 4] = ["energy_kcal", "protein_g", "fat_g", "carbohydrate_g"];
+
+async fn insert_item(pool: &PgPool, name: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query("INSERT INTO items (id, name) VALUES ($1, $2)")
+        .bind(id)
+        .bind(name)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+/// Inserts a nutrients row with the given text values, in column order.
+async fn insert_nutrients(
+    pool: &PgPool,
+    item_id: Uuid,
+    values: [&str; 4],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO item_nutrients (item_id, energy_kcal, protein_g, fat_g, carbohydrate_g) \
+         VALUES ($1, $2::numeric, $3::numeric, $4::numeric, $5::numeric)",
+    )
+    .bind(item_id)
+    .bind(values[0])
+    .bind(values[1])
+    .bind(values[2])
+    .bind(values[3])
+    .execute(pool)
+    .await
+    .map(|_| ())
+}
+
+fn code(err: &sqlx::Error) -> String {
+    err.as_database_error()
+        .expect("database error")
+        .code()
+        .expect("error code")
+        .to_string()
+}
+
+fn dec(s: &str) -> Decimal {
+    s.parse().unwrap()
+}
+
+#[sqlx::test]
+async fn inserted_row_reads_back(pool: PgPool) {
+    let id = insert_item(&pool, "Oats").await;
+    insert_nutrients(&pool, id, ["389", "16.9", "6.9", "66.27"])
+        .await
+        .unwrap();
+
+    let row: (Decimal, Decimal, Decimal, Decimal) = sqlx::query_as(
+        "SELECT energy_kcal, protein_g, fat_g, carbohydrate_g FROM item_nutrients \
+         WHERE item_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        row,
+        (dec("389.00"), dec("16.90"), dec("6.90"), dec("66.27"))
+    );
+}
+
+#[sqlx::test]
+async fn negative_value_is_rejected(pool: PgPool) {
+    for (i, column) in COLUMNS.iter().enumerate() {
+        let id = insert_item(&pool, "Oats").await;
+        let mut values = ["1"; 4];
+        values[i] = "-0.01";
+        let err = insert_nutrients(&pool, id, values).await.unwrap_err();
+        assert_eq!(code(&err), "23514", "column {column}");
+        let message = err.as_database_error().unwrap().message().to_string();
+        assert!(message.contains(column), "{message} should name {column}");
+    }
+}
+
+#[sqlx::test]
+async fn boundaries(pool: PgPool) {
+    let id = insert_item(&pool, "Oats").await;
+    insert_nutrients(&pool, id, ["0", "0", "0", "0"])
+        .await
+        .unwrap();
+    let id = insert_item(&pool, "Lard").await;
+    insert_nutrients(&pool, id, ["99999.99"; 4]).await.unwrap();
+
+    for column_index in 0..4 {
+        let id = insert_item(&pool, "Too much").await;
+        let mut values = ["1"; 4];
+        values[column_index] = "100000";
+        let err = insert_nutrients(&pool, id, values).await.unwrap_err();
+        assert_eq!(code(&err), "22003");
+    }
+}
+
+#[sqlx::test]
+async fn null_is_rejected(pool: PgPool) {
+    for column in COLUMNS {
+        let id = insert_item(&pool, "Oats").await;
+        let values: Vec<&str> = COLUMNS
+            .iter()
+            .map(|c| if *c == column { "NULL" } else { "1" })
+            .collect();
+        let sql = format!(
+            "INSERT INTO item_nutrients (item_id, energy_kcal, protein_g, fat_g, carbohydrate_g) \
+             VALUES ($1, {})",
+            values.join(", ")
+        );
+        let err = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap_err();
+        assert_eq!(code(&err), "23502", "column {column}");
+    }
+}
+
+#[sqlx::test]
+async fn second_row_for_an_item_is_rejected(pool: PgPool) {
+    let id = insert_item(&pool, "Oats").await;
+    insert_nutrients(&pool, id, ["1"; 4]).await.unwrap();
+    let err = insert_nutrients(&pool, id, ["2"; 4]).await.unwrap_err();
+    assert_eq!(code(&err), "23505");
+}
+
+#[sqlx::test]
+async fn unknown_item_is_rejected(pool: PgPool) {
+    let err = insert_nutrients(&pool, Uuid::new_v4(), ["1"; 4])
+        .await
+        .unwrap_err();
+    assert_eq!(code(&err), "23503");
+}
+
+#[sqlx::test]
+async fn row_is_deleted_with_its_item(pool: PgPool) {
+    let id = insert_item(&pool, "Oats").await;
+    insert_nutrients(&pool, id, ["1"; 4]).await.unwrap();
+    sqlx::query("DELETE FROM items WHERE id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM item_nutrients")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
