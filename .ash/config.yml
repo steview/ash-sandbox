@@ -1,3 +1,24 @@
 # Only what this project changes from Ash's defaults.
 caches:
   - /usr/local/cargo/registry
+commits:
+  name: Steven Wake
+  email: 9029+steview@users.noreply.github.com
+  credit_agent: false
+pulls:
+  branch: "{type}/{ticket}-{slug}"
+  title: "{type}: {title} ({ticket})"
+  body: |
+    For {ticket}: {url}
+
+    {summary}
+
+    {screenshots}
+
+    ## What Ash checked
+
+    {report}
+
+    {closes}
+  types:
+    "ash:sandbox": trial
