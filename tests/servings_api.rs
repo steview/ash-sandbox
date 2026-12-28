@@ -1,0 +1,69 @@
+mod common;
+
+use axum::{Router, http::StatusCode};
+use common::send;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+async fn create_item(app: &Router, name: &str) -> String {
+    let (status, item) = send(app, "POST", "/items", Some(json!({ "name": name }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    item["id"].as_str().unwrap().to_string()
+}
+
+async fn create_serving(app: &Router, item: &str, label: &str, grams: f64) -> (StatusCode, Value) {
+    send(
+        app,
+        "POST",
+        &format!("/items/{item}/servings"),
+        Some(json!({ "label": label, "grams": grams })),
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn creates_a_serving(pool: PgPool) {
+    let app = pantry::app(pool);
+    let item = create_item(&app, "Bread").await;
+    let (status, body) = create_serving(&app, &item, " 1 slice ", 30.0).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["label"], "1 slice");
+    assert_eq!(body["grams"].as_f64(), Some(30.0));
+    assert_eq!(body["item_id"], item.as_str());
+    assert!(body["id"].as_str().unwrap().parse::<Uuid>().is_ok());
+}
+
+#[sqlx::test]
+async fn serving_for_an_unknown_item_is_not_found(pool: PgPool) {
+    let app = pantry::app(pool);
+    let item = Uuid::nil().to_string();
+    let (status, _) = create_serving(&app, &item, "1 slice", 30.0).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn rejects_a_weight_that_is_not_positive(pool: PgPool) {
+    let app = pantry::app(pool);
+    let item = create_item(&app, "Bread").await;
+    for grams in [0.0, -5.0] {
+        let (status, body) = create_serving(&app, &item, "1 slice", grams).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(body["error"].as_str().unwrap().contains("grams"));
+    }
+}
+
+#[sqlx::test]
+async fn stores_grams_to_two_decimals(pool: PgPool) {
+    let app = pantry::app(pool);
+    let item = create_item(&app, "Bread").await;
+    for (label, sent, stored) in [
+        ("smallest", 0.01, 0.01),
+        ("largest", 99_999.99, 99_999.99),
+        ("rounded", 30.123, 30.12),
+    ] {
+        let (status, body) = create_serving(&app, &item, label, sent).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(body["grams"].as_f64(), Some(stored));
+    }
+}

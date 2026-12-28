@@ -2,6 +2,7 @@
 
 pub mod error;
 pub mod items;
+pub mod servings;
 
 use axum::{Router, routing::get};
 use sqlx::PgPool;
@@ -17,6 +18,7 @@ pub fn app(pool: PgPool) -> Router {
     Router::new()
         .route("/health", get(health))
         .merge(items::routes())
+        .merge(servings::routes())
         .with_state(AppState { pool })
 }
 
