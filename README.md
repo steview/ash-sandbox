@@ -24,3 +24,5 @@ cargo run                            # serves on http://localhost:3000
 | `GET` | `/items` | Lists items, sorted by name |
 | `GET` | `/items/{id}` | One item, or 404 |
 | `POST` | `/items` | Creates an item from `{ "name": "...", "brand": "..." }` (brand optional). Names are trimmed and must be 1 to 200 characters. Returns 201, or 422 with `{ "error": "..." }` |
+
+Nutrition facts (energy, protein, fat and carbohydrate per item) are stored in the `item_nutrients` table but not yet exposed by the API.

@@ -219,3 +219,38 @@ async fn scale_is_preserved_and_extra_digits_are_rounded(pool: PgPool) {
     assert_eq!(found.energy_kcal.to_string(), "1.50");
     assert_eq!(found.protein_g.to_string(), "1.01");
 }
+
+#[sqlx::test(migrations = false)]
+async fn migrate_succeeds_on_an_empty_database(pool: PgPool) {
+    pantry::migrate(&pool).await.unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM item_nutrients")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn existing_items_survive_the_migration(pool: PgPool) {
+    sqlx::raw_sql(include_str!("../migrations/0001_create_items.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    insert_item(&pool, "Oats").await;
+    insert_item(&pool, "Rice").await;
+
+    sqlx::raw_sql(include_str!("../migrations/0002_create_item_nutrients.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let items: i64 = sqlx::query_scalar("SELECT count(*) FROM items")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let nutrients: i64 = sqlx::query_scalar("SELECT count(*) FROM item_nutrients")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!((items, nutrients), (2, 0));
+}
