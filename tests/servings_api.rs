@@ -152,3 +152,16 @@ async fn deleting_an_item_deletes_its_servings(pool: PgPool) {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+#[sqlx::test]
+async fn an_unexpected_database_error_is_not_reported_as_a_duplicate(pool: PgPool) {
+    let app = pantry::app(pool.clone());
+    let item = create_item(&app, "Bread").await;
+    sqlx::query("ALTER TABLE item_servings RENAME COLUMN label TO name")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (status, _) = create_serving(&app, &item, "slice", 30.0).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+}
