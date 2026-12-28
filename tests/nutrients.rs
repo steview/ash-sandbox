@@ -3,6 +3,8 @@ use rust_decimal::Decimal;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+const COLUMNS: [&str; 4] = ["energy_kcal", "protein_g", "fat_g", "carbohydrate_g"];
+
 async fn insert_item(pool: &PgPool) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query("INSERT INTO items (id, name) VALUES ($1, 'Oats')")
@@ -11,6 +13,29 @@ async fn insert_item(pool: &PgPool) -> Uuid {
         .await
         .unwrap();
     id
+}
+
+/// Inserts a row where every value is 10 except `column`, which gets `value`
+/// (a SQL literal such as `-1` or `null`).
+async fn insert_with(
+    pool: &PgPool,
+    item_id: Uuid,
+    column: &str,
+    value: &str,
+) -> Result<(), sqlx::Error> {
+    let values: Vec<String> = COLUMNS
+        .iter()
+        .map(|c| format!("{}::numeric", if *c == column { value } else { "10" }))
+        .collect();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO item_nutrients (item_id, {}) VALUES ($1, {})",
+        COLUMNS.join(", "),
+        values.join(", ")
+    )))
+    .bind(item_id)
+    .execute(pool)
+    .await
+    .map(|_| ())
 }
 
 async fn insert_nutrients(
@@ -58,9 +83,65 @@ async fn returns_none_when_item_has_no_nutrients(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn rejects_a_negative_value(pool: PgPool) {
+async fn rejects_a_negative_value_in_every_column(pool: PgPool) {
     let id = insert_item(&pool).await;
-    assert!(insert_nutrients(&pool, id, "-1").await.is_err());
+    for column in COLUMNS {
+        let err = insert_with(&pool, id, column, "-1").await.unwrap_err();
+        let db_err = err.as_database_error().unwrap();
+        assert!(db_err.is_check_violation(), "{column}: {err}");
+        assert_eq!(
+            db_err.constraint(),
+            Some(format!("item_nutrients_{column}_check").as_str())
+        );
+    }
+}
+
+#[sqlx::test]
+async fn accepts_zero_in_every_column(pool: PgPool) {
+    for column in COLUMNS {
+        let id = insert_item(&pool).await;
+        insert_with(&pool, id, column, "0").await.unwrap();
+    }
+}
+
+#[sqlx::test]
+async fn rejects_a_null_value_in_every_column(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    for column in COLUMNS {
+        let err = insert_with(&pool, id, column, "null").await.unwrap_err();
+        assert!(
+            err.as_database_error().unwrap().code().as_deref() == Some("23502"),
+            "{column}: {err}"
+        );
+    }
+}
+
+#[sqlx::test]
+async fn limits_values_to_five_digits_before_the_point(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    for column in COLUMNS {
+        insert_with(&pool, id, column, "99999.99").await.unwrap();
+        sqlx::query("DELETE FROM item_nutrients")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(insert_with(&pool, id, column, "100000").await.is_err());
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn migrates_a_database_that_already_has_items(pool: PgPool) {
+    sqlx::migrate!("./migrations")
+        .run_to(1, &pool)
+        .await
+        .unwrap();
+    let id = insert_item(&pool).await;
+
+    pantry::migrate(&pool).await.unwrap();
+
+    assert_eq!(nutrients::find_for_item(&pool, id).await.unwrap(), None);
+    insert_nutrients(&pool, id, "100").await.unwrap();
+    assert!(nutrients::find_for_item(&pool, id).await.unwrap().is_some());
 }
 
 #[sqlx::test]
