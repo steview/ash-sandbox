@@ -90,3 +90,45 @@ async fn labels_are_unique_per_item_and_case_sensitive(pool: PgPool) {
         assert_eq!(status, StatusCode::CREATED);
     }
 }
+
+async fn list_servings(app: &Router, item: &str) -> (StatusCode, Value) {
+    send(app, "GET", &format!("/items/{item}/servings"), None).await
+}
+
+#[sqlx::test]
+async fn lists_an_items_servings_by_weight_then_label(pool: PgPool) {
+    let app = pantry::app(pool);
+    let item = create_item(&app, "Bread").await;
+    let other = create_item(&app, "Cake").await;
+    for (label, grams) in [("b", 50.0), ("c", 10.0), ("a", 50.0)] {
+        create_serving(&app, &item, label, grams).await;
+    }
+    create_serving(&app, &other, "d", 20.0).await;
+
+    let (status, list) = list_servings(&app, &item).await;
+    assert_eq!(status, StatusCode::OK);
+    let servings: Vec<(&str, f64)> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["label"].as_str().unwrap(), s["grams"].as_f64().unwrap()))
+        .collect();
+    assert_eq!(servings, [("c", 10.0), ("a", 50.0), ("b", 50.0)]);
+}
+
+#[sqlx::test]
+async fn an_item_without_servings_lists_nothing(pool: PgPool) {
+    let app = pantry::app(pool);
+    let item = create_item(&app, "Bread").await;
+    let (status, list) = list_servings(&app, &item).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list, json!([]));
+}
+
+#[sqlx::test]
+async fn listing_an_unknown_item_is_not_found(pool: PgPool) {
+    let app = pantry::app(pool);
+    let (status, body) = list_servings(&app, &Uuid::nil().to_string()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"], "not found");
+}

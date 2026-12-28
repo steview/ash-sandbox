@@ -4,7 +4,7 @@ use axum::{
     Json, Router,
     extract::{Path, State},
     http::StatusCode,
-    routing::post,
+    routing::get,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -52,7 +52,28 @@ impl NewServing {
 }
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/items/{id}/servings", post(create))
+    Router::new().route("/items/{id}/servings", get(list).post(create))
+}
+
+async fn list(
+    State(state): State<AppState>,
+    Path(item_id): Path<Uuid>,
+) -> Result<Json<Vec<Serving>>, AppError> {
+    let exists = sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM items WHERE id = $1)")
+        .bind(item_id)
+        .fetch_one(&state.pool)
+        .await?;
+    if !exists {
+        return Err(AppError::NotFound);
+    }
+    let servings = sqlx::query_as::<_, Serving>(
+        "SELECT id, item_id, label, grams::float8 AS grams FROM item_servings \
+         WHERE item_id = $1 ORDER BY item_servings.grams, label",
+    )
+    .bind(item_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(servings))
 }
 
 async fn create(
