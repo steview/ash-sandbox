@@ -73,6 +73,9 @@ async fn create(
     .await
     .map_err(|err| match err {
         sqlx::Error::Database(e) if e.is_foreign_key_violation() => AppError::NotFound,
+        sqlx::Error::Database(e) if e.is_unique_violation() => {
+            AppError::Invalid("this item already has a serving with that label".to_string())
+        }
         other => other.into(),
     })?;
     Ok((StatusCode::CREATED, Json(serving)))

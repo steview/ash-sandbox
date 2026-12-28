@@ -67,3 +67,26 @@ async fn stores_grams_to_two_decimals(pool: PgPool) {
         assert_eq!(body["grams"].as_f64(), Some(stored));
     }
 }
+
+#[sqlx::test]
+async fn rejects_a_duplicate_label_on_the_same_item(pool: PgPool) {
+    let app = pantry::app(pool);
+    let item = create_item(&app, "Bread").await;
+    create_serving(&app, &item, "slice", 30.0).await;
+    for label in ["slice", "  slice "] {
+        let (status, body) = create_serving(&app, &item, label, 40.0).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(body["error"].as_str().unwrap().contains("label"));
+    }
+}
+
+#[sqlx::test]
+async fn labels_are_unique_per_item_and_case_sensitive(pool: PgPool) {
+    let app = pantry::app(pool);
+    let bread = create_item(&app, "Bread").await;
+    let cake = create_item(&app, "Cake").await;
+    for (item, label) in [(&bread, "slice"), (&cake, "slice"), (&bread, "Slice")] {
+        let (status, _) = create_serving(&app, item, label, 30.0).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+}
