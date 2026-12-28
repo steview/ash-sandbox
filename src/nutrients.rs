@@ -1,7 +1,7 @@
 //! Nutrition facts stored for each item.
 
-use rust_decimal::Decimal;
 use sqlx::PgPool;
+use sqlx::types::Decimal;
 use uuid::Uuid;
 
 /// The nutrition facts for one item.

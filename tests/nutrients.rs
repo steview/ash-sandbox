@@ -1,6 +1,6 @@
 use pantry::nutrients::{self, Nutrients};
-use rust_decimal::Decimal;
 use sqlx::PgPool;
+use sqlx::types::Decimal;
 use uuid::Uuid;
 
 const COLUMNS: [&str; 4] = ["energy_kcal", "protein_g", "fat_g", "carbohydrate_g"];
