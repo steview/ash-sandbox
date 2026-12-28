@@ -132,3 +132,23 @@ async fn listing_an_unknown_item_is_not_found(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"], "not found");
 }
+
+#[sqlx::test]
+async fn deleting_an_item_deletes_its_servings(pool: PgPool) {
+    let app = pantry::app(pool.clone());
+    let item = create_item(&app, "Bread").await;
+    let (status, _) = create_serving(&app, &item, "slice", 30.0).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    sqlx::query("DELETE FROM items WHERE id = $1")
+        .bind(item.parse::<Uuid>().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM item_servings")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}

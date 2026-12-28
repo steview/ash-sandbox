@@ -24,3 +24,5 @@ cargo run                            # serves on http://localhost:3000
 | `GET` | `/items` | Lists items, sorted by name |
 | `GET` | `/items/{id}` | One item, or 404 |
 | `POST` | `/items` | Creates an item from `{ "name": "...", "brand": "..." }` (brand optional). Names are trimmed and must be 1 to 200 characters. Returns 201, or 422 with `{ "error": "..." }` |
+| `POST` | `/items/{id}/servings` | Adds a serving size from `{ "label": "1 slice", "grams": 30 }`. Labels are trimmed, must be 1 to 50 characters and are unique per item (case-sensitive). Grams must be 0.01 to 99999.99 and are rounded to two decimals. Returns 201, 404 for an unknown item, or 422 with `{ "error": "..." }` |
+| `GET` | `/items/{id}/servings` | Lists an item's serving sizes, by grams then label, or 404 |
