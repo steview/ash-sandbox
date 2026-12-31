@@ -79,6 +79,25 @@ async fn rejects_a_negative_value_in_any_column(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn accepts_zero_in_every_column(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    insert_nutrients(&pool, id, ["0"; 4]).await.unwrap();
+
+    let found = nutrients::find(&pool, id).await.unwrap();
+
+    assert_eq!(
+        found,
+        Some(Nutrients {
+            item_id: id,
+            energy_kcal: Decimal::ZERO,
+            protein_g: Decimal::ZERO,
+            fat_g: Decimal::ZERO,
+            carbohydrate_g: Decimal::ZERO,
+        })
+    );
+}
+
+#[sqlx::test]
 async fn nutrients_are_deleted_with_their_item(pool: PgPool) {
     let id = insert_item(&pool).await;
     insert_nutrients(&pool, id, ["1"; 4]).await.unwrap();
