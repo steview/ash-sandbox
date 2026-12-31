@@ -1,6 +1,7 @@
 use pantry::nutrients::{self, Nutrients};
 use rust_decimal::Decimal;
 use sqlx::PgPool;
+use sqlx::error::ErrorKind;
 use uuid::Uuid;
 
 async fn insert_item(pool: &PgPool) -> Uuid {
@@ -14,8 +15,12 @@ async fn insert_item(pool: &PgPool) -> Uuid {
 }
 
 /// Inserts a row with the values in the order the columns are declared.
-async fn insert_nutrients(pool: &PgPool, item_id: Uuid, values: [&str; 4]) -> sqlx::Result<()> {
-    let [energy, protein, fat, carbohydrate] = values;
+async fn insert_nutrients<'a>(
+    pool: &PgPool,
+    item_id: Uuid,
+    values: [impl Into<Option<&'a str>>; 4],
+) -> sqlx::Result<()> {
+    let [energy, protein, fat, carbohydrate] = values.map(Into::into);
     sqlx::query(
         "INSERT INTO item_nutrients (item_id, energy_kcal, protein_g, fat_g, carbohydrate_g) \
          VALUES ($1, $2::numeric, $3::numeric, $4::numeric, $5::numeric)",
@@ -95,6 +100,21 @@ async fn accepts_zero_in_every_column(pool: PgPool) {
             carbohydrate_g: Decimal::ZERO,
         })
     );
+}
+
+#[sqlx::test]
+async fn rejects_a_null_value_in_any_column(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    for column in 0..4 {
+        let mut values = [Some("1"); 4];
+        values[column] = None;
+        let err = insert_nutrients(&pool, id, values).await.unwrap_err();
+        assert_eq!(
+            err.as_database_error().unwrap().kind(),
+            ErrorKind::NotNullViolation,
+            "column {column}: {err}"
+        );
+    }
 }
 
 #[sqlx::test]
