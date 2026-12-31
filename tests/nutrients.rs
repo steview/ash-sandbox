@@ -108,6 +108,42 @@ async fn accepts_zero_in_every_column(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn rounds_every_column_to_two_decimal_places(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    insert_nutrients(&pool, id, ["0.005"; 4]).await.unwrap();
+
+    let found = nutrients::find(&pool, id).await.unwrap();
+
+    let rounded = Decimal::new(1, 2);
+    assert_eq!(
+        found,
+        Some(Nutrients {
+            item_id: id,
+            energy_kcal: rounded,
+            protein_g: rounded,
+            fat_g: rounded,
+            carbohydrate_g: rounded,
+        })
+    );
+}
+
+#[sqlx::test]
+async fn rejects_a_value_of_100000_in_any_column(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    for column in 0..4 {
+        let mut values = ["1"; 4];
+        values[column] = "100000";
+        let err = insert_nutrients(&pool, id, values).await.unwrap_err();
+        // 22003 is numeric_value_out_of_range.
+        assert_eq!(
+            err.as_database_error().unwrap().code().as_deref(),
+            Some("22003"),
+            "column {column}: {err}"
+        );
+    }
+}
+
+#[sqlx::test]
 async fn rejects_a_null_value_in_any_column(pool: PgPool) {
     let id = insert_item(&pool).await;
     for column in 0..4 {
