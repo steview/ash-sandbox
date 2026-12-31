@@ -1,3 +1,10 @@
 # Only what this project changes from Ash's defaults.
 caches:
   - /usr/local/cargo/registry
+# Test only: run every agent as a Claude cloud session, in the project's own
+# container. Never merge this.
+sandbox: claude-cloud
+cloud:
+  container: true
+commits:
+  credit_agent: false
