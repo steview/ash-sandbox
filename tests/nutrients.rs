@@ -1,0 +1,77 @@
+use sqlx::PgPool;
+use uuid::Uuid;
+
+async fn insert_item(pool: &PgPool) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query("INSERT INTO items (id, name) VALUES ($1, 'Oats')")
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+/// Inserts a row with the values in the order the columns are declared.
+async fn insert_nutrients(pool: &PgPool, item_id: Uuid, values: [&str; 4]) -> sqlx::Result<()> {
+    let [energy, protein, fat, carbohydrate] = values;
+    sqlx::query(
+        "INSERT INTO item_nutrients (item_id, energy_kcal, protein_g, fat_g, carbohydrate_g) \
+         VALUES ($1, $2::numeric, $3::numeric, $4::numeric, $5::numeric)",
+    )
+    .bind(item_id)
+    .bind(energy)
+    .bind(protein)
+    .bind(fat)
+    .bind(carbohydrate)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn count_nutrients(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM item_nutrients")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test]
+async fn rejects_a_negative_value_in_any_column(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    for column in 0..4 {
+        let mut values = ["1"; 4];
+        values[column] = "-0.01";
+        let err = insert_nutrients(&pool, id, values).await.unwrap_err();
+        assert!(
+            err.as_database_error().unwrap().is_check_violation(),
+            "column {column}: {err}"
+        );
+    }
+}
+
+#[sqlx::test]
+async fn nutrients_are_deleted_with_their_item(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    insert_nutrients(&pool, id, ["1"; 4]).await.unwrap();
+
+    sqlx::query("DELETE FROM items WHERE id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(count_nutrients(&pool).await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn migrates_a_database_with_existing_items(pool: PgPool) {
+    sqlx::migrate!("./migrations")
+        .run_to(1, &pool)
+        .await
+        .unwrap();
+    insert_item(&pool).await;
+
+    pantry::migrate(&pool).await.unwrap();
+
+    assert_eq!(count_nutrients(&pool).await, 0);
+}
