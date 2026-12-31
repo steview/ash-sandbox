@@ -66,7 +66,12 @@ async fn reads_back_an_inserted_row(pool: PgPool) {
 #[sqlx::test]
 async fn finds_nothing_for_an_item_without_nutrients(pool: PgPool) {
     let id = insert_item(&pool).await;
+    let other = insert_item(&pool).await;
+    insert_nutrients(&pool, other, ["1"; 4]).await.unwrap();
+
     assert_eq!(nutrients::find(&pool, id).await.unwrap(), None);
+    let found = nutrients::find(&pool, other).await.unwrap().unwrap();
+    assert_eq!(found.item_id, other);
 }
 
 #[sqlx::test]
