@@ -1,3 +1,5 @@
+use pantry::nutrients::{self, Nutrients};
+use rust_decimal::Decimal;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -33,6 +35,33 @@ async fn count_nutrients(pool: &PgPool) -> i64 {
         .fetch_one(pool)
         .await
         .unwrap()
+}
+
+#[sqlx::test]
+async fn reads_back_an_inserted_row(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    insert_nutrients(&pool, id, ["379", "13.15", "6.52", "99999.99"])
+        .await
+        .unwrap();
+
+    let found = nutrients::find(&pool, id).await.unwrap();
+
+    assert_eq!(
+        found,
+        Some(Nutrients {
+            item_id: id,
+            energy_kcal: Decimal::new(37900, 2),
+            protein_g: Decimal::new(1315, 2),
+            fat_g: Decimal::new(652, 2),
+            carbohydrate_g: Decimal::new(9_999_999, 2),
+        })
+    );
+}
+
+#[sqlx::test]
+async fn finds_nothing_for_an_item_without_nutrients(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    assert_eq!(nutrients::find(&pool, id).await.unwrap(), None);
 }
 
 #[sqlx::test]
