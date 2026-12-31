@@ -118,6 +118,19 @@ async fn rejects_a_null_value_in_any_column(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn rejects_a_second_row_for_an_item(pool: PgPool) {
+    let id = insert_item(&pool).await;
+    insert_nutrients(&pool, id, ["1"; 4]).await.unwrap();
+
+    let err = insert_nutrients(&pool, id, ["2"; 4]).await.unwrap_err();
+
+    assert!(
+        err.as_database_error().unwrap().is_unique_violation(),
+        "{err}"
+    );
+}
+
+#[sqlx::test]
 async fn nutrients_are_deleted_with_their_item(pool: PgPool) {
     let id = insert_item(&pool).await;
     insert_nutrients(&pool, id, ["1"; 4]).await.unwrap();
