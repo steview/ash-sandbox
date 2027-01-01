@@ -1,3 +1,9 @@
 # Only what this project changes from Ash's defaults.
 caches:
   - /usr/local/cargo/registry
+# A temporary branch to try Ash's Daytona sandbox. Never merge it.
+sandbox: daytona
+commits:
+  name: Steven Wake
+  email: 9029+steview@users.noreply.github.com
+  credit_agent: false
