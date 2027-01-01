@@ -53,7 +53,20 @@ impl NewItem {
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/items", get(list).post(create))
+        .route("/items/count", get(count))
         .route("/items/{id}", get(show))
+}
+
+#[derive(Debug, Serialize)]
+struct ItemCount {
+    count: i64,
+}
+
+async fn count(State(state): State<AppState>) -> Result<Json<ItemCount>, AppError> {
+    let count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM items")
+        .fetch_one(&state.pool)
+        .await?;
+    Ok(Json(ItemCount { count }))
 }
 
 async fn list(State(state): State<AppState>) -> Result<Json<Vec<Item>>, AppError> {

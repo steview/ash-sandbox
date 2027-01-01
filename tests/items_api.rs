@@ -94,3 +94,37 @@ async fn unknown_item_is_not_found(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test]
+async fn counts_zero_for_an_empty_pantry(pool: PgPool) {
+    let app = pantry::app(pool);
+    let (status, body) = send(&app, "GET", "/items/count", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "count": 0 }));
+}
+
+#[sqlx::test]
+async fn counts_the_items(pool: PgPool) {
+    let app = pantry::app(pool);
+    for name in ["pears", "Apples", "bananas"] {
+        send(&app, "POST", "/items", Some(json!({ "name": name }))).await;
+    }
+    let (status, body) = send(&app, "GET", "/items/count", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "count": 3 }));
+}
+
+#[sqlx::test]
+async fn count_is_not_treated_as_an_id(pool: PgPool) {
+    let app = pantry::app(pool);
+    let (_, created) = send(&app, "POST", "/items", Some(json!({ "name": "pears" }))).await;
+
+    let (status, body) = send(&app, "GET", "/items/count", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "count": 1 }));
+
+    let id = created["id"].as_str().unwrap();
+    let (status, fetched) = send(&app, "GET", &format!("/items/{id}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(fetched, created);
+}
