@@ -22,5 +22,6 @@ cargo run                            # serves on http://localhost:3000
 |---|---|---|
 | `GET` | `/health` | Returns `ok` |
 | `GET` | `/items` | Lists items, sorted by name |
+| `GET` | `/items/count` | Returns the number of items as `{ "count": 3 }` |
 | `GET` | `/items/{id}` | One item, or 404 |
 | `POST` | `/items` | Creates an item from `{ "name": "...", "brand": "..." }` (brand optional). Names are trimmed and must be 1 to 200 characters. Returns 201, or 422 with `{ "error": "..." }` |
