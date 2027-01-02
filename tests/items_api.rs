@@ -94,3 +94,18 @@ async fn unknown_item_is_not_found(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test]
+async fn counts_items(pool: PgPool) {
+    let app = pantry::app(pool);
+    let (status, body) = send(&app, "GET", "/items/count", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "count": 0 }));
+
+    for name in ["Oats", "Rice", "Beans"] {
+        send(&app, "POST", "/items", Some(json!({ "name": name }))).await;
+    }
+    let (status, body) = send(&app, "GET", "/items/count", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "count": 3 }));
+}
